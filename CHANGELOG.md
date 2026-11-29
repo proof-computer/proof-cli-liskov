@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.20.0
+
+- V6 policy publication. The vendored owner policy bundle now registers
+  V6 application manifests for publication beside V5
+  (`offline-validation-and-publication`); the server still decides when V6
+  is accepted (BKLG-20261123-ab14). The bundle is refreshed to the V6
+  ingress-health release: native image ingress needs an HTTP readiness
+  probe, and an `exec` probe is refused (`invalid_manifest` at
+  `/ingress/http/health` or `/ingress/http/health/ready`) while a TCP probe
+  is accepted (BKLG-20261126-xyny). Bundle source digest
+  `sha256:4f5cba9d543ac34938f52d388f0ccbb5b8e1d457536386c6f0459ffd4c65249b`.
+- New self-custody signer verbs. `proof liskov application signer pair APP`
+  issues a pairing token and prints the `liskov-self-custody-signer` command
+  that connects or replaces your signer. `proof liskov application signer
+  unpair APP --yes` removes the paired signer; it needs `--yes` and is
+  refused while sign requests are open. The operator pairing command is
+  unchanged (BKLG-20261123-1zkf, ADR-0316).
+- `proof liskov application signer APP` prints a `Bound address:` line,
+  the replaced signers still connected to settle jobs they registered, and
+  **Observed funding**: admissions, open reserves, settled jobs, the settled
+  amount in ACU with its exact planck, closed jobs whose amount is unknown
+  (by reason), unresolved and deregistration holds, or the server's reason
+  funding is not reported. An unknown settlement is never shown as zero
+  (BKLG-20261123-ddgo). Each signer row shows its version with an update
+  advisory, and a `Signer version:` line prints the served minimum
+  (BKLG-20261123-ky8s). Funding lists retired signers to reconnect and how
+  many launches each one holds (BKLG-20261124-5jq2).
+- The V6 customer commands are listed in help: `application signer`,
+  `application signer pair`, `application signer unpair`,
+  `application placement-plan`, `application placement-refusals`,
+  `placement`, `placement manager-fleet` and
+  `runtime-ssh attachment endpoints` are no longer hidden, and the README
+  documents the signer lifecycle (BKLG-20261123-irb3).
+- New `proof liskov application verification show|publish|unpublish
+  APP_REF` manages an application's public verification record. `show`
+  prints the handle and public URL; `publish` (with `--label` or
+  `--clear-label`) and `unpublish` need an organization admin, preview by
+  default and write only with `--yes`. These commands send only the
+  requested API call and no invocation analytics (BKLG-20261121-jmvv).
+- `proof liskov application run` dry-run and confirm output adds one
+  sentence after the reserve: the expected USD Service Credit cost per job
+  and for the run, or why there is none. `--json` passes the server's
+  `expectedCost` through unchanged; when the server sends none, output is as
+  before (BKLG-20260926-f88a).
+
 ## 0.19.1
 
 - `proof liskov application execution show APP_ID` now also prints each V5
