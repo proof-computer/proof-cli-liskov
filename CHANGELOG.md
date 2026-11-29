@@ -11,6 +11,8 @@
   `/ingress/http/health` or `/ingress/http/health/ready`) while a TCP probe
   is accepted (BKLG-20261126-xyny). Bundle source digest
   `sha256:4f5cba9d543ac34938f52d388f0ccbb5b8e1d457536386c6f0459ffd4c65249b`.
+- `proof liskov application signer pair` and the legacy `custody pair` print
+  the control-plane URL that Liskov returns (BKLG-20261129-2tdk).
 - New self-custody signer verbs. `proof liskov application signer pair APP`
   issues a pairing token and prints the `liskov-self-custody-signer` command
   that connects or replaces your signer. `proof liskov application signer

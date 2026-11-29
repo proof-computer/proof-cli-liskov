@@ -1,0 +1,23 @@
+{
+  "firstPairing": {
+    "ok": true,
+    "pairingToken": "lsk_pair_vector",
+    "organizationId": "org-vector",
+    "applicationId": "app-vector",
+    "expiresAtMs": 1700000000000,
+    "websocketPath": "/api/custody/signer?pairingToken=lsk_pair_vector",
+    "controlPlaneUrl": "wss://signer.example.test/api/custody/signer",
+    "protocolVersion": 2
+  },
+  "replacingPairing": {
+    "ok": true,
+    "pairingToken": "lsk_pair_vector",
+    "organizationId": "org-vector",
+    "applicationId": "app-vector",
+    "expiresAtMs": 1700000000000,
+    "websocketPath": "/api/custody/signer?pairingToken=lsk_pair_vector",
+    "controlPlaneUrl": "wss://signer.example.test/api/custody/signer",
+    "protocolVersion": 2,
+    "boundAddress": "5FVectorSigner"
+  }
+}
