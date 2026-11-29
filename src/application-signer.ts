@@ -21,7 +21,7 @@ interface SlipwayCustodyPairingTokenResponse {
   organizationId?: string;
   applicationId?: string;
   expiresAtMs?: number;
-  websocketPath?: string;
+  controlPlaneUrl?: string;
   protocolVersion?: number;
   boundAddress?: string | null;
   error?: string;
@@ -102,8 +102,17 @@ async function issueSignerPairingToken(
     return 1;
   }
 
-  const controlPlaneUrl = signerControlPlaneUrl(slipwayUrl);
-  const websocketUrl = signerWebsocketUrl(slipwayUrl, body.websocketPath, pairingToken);
+  const issued = signerPairingUrls(body.controlPlaneUrl, pairingToken);
+  if (issued === undefined) {
+    const message = "The server returned no signer control-plane URL.";
+    writeStructuredOrHuman(options, input.json, {
+      ok: false,
+      error: errorCode,
+      message
+    }, `Error (${errorCode}): ${message}`);
+    return 1;
+  }
+  const { controlPlaneUrl, websocketUrl } = issued;
   const signerCommand = `liskov-self-custody-signer --control-plane-url ${shellQuote(controlPlaneUrl)} --pairing-token ${shellQuote(pairingToken)}`;
   const lines = [
     `Issued self-custody signer pairing token for ${stringValue(body.applicationId) ?? input.applicationRef}.`,
@@ -378,22 +387,20 @@ function applicationSignerStanding(
   return "online";
 }
 
-function signerControlPlaneUrl(slipwayUrl: string): string {
-  return websocketUrl(new URL("/api/custody/signer", slipwayUrl));
-}
-
-function signerWebsocketUrl(slipwayUrl: string, websocketPath: string | undefined, pairingToken: string): string {
-  const path = stringValue(websocketPath) ?? "/api/custody/signer";
-  const url = new URL(path, slipwayUrl);
-  if (!url.searchParams.has("pairingToken")) url.searchParams.set("pairingToken", pairingToken);
-  return websocketUrl(url);
-}
-
-function websocketUrl(url: URL): string {
-  if (url.protocol === "https:") url.protocol = "wss:";
-  else if (url.protocol === "http:") url.protocol = "ws:";
-  else throw new Error("Liskov URL must use http or https");
-  return url.toString();
+/** The server's control-plane URL, plus the same URL with `pairingToken` as its only query parameter. */
+function signerPairingUrls(value: unknown, pairingToken: string): { controlPlaneUrl: string; websocketUrl: string } | undefined {
+  if (typeof value !== "string") return undefined;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "wss:" && url.protocol !== "ws:") return undefined;
+  url.search = "";
+  url.hash = "";
+  url.searchParams.set("pairingToken", pairingToken);
+  return { controlPlaneUrl: value, websocketUrl: url.toString() };
 }
 
 function shellQuote(value: string): string {

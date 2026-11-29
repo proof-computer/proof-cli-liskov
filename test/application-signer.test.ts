@@ -15,12 +15,12 @@ import {
 
 const token = "session-token-that-must-not-be-printed";
 
-async function withSession(run: (sessionFile: string) => Promise<void>): Promise<void> {
+async function withSession(run: (sessionFile: string) => Promise<void>, slipwayUrl = "https://liskov.test"): Promise<void> {
   const directory = await mkdtemp(path.join(os.tmpdir(), "proof-application-signer-test-"));
   const sessionFile = path.join(directory, "session.json");
   await writeFile(sessionFile, JSON.stringify({
     version: 1,
-    slipwayUrl: "https://liskov.test",
+    slipwayUrl,
     sessionToken: token,
     savedAtMs: 1
   }), { mode: 0o600 });
@@ -489,20 +489,21 @@ test("application signer never prints the session token", async () => {
 });
 
 const signerUrl = "https://liskov.test/api/applications/my-app/custody/signer";
+const controlPlaneUrl = "wss://signer.example.test/api/custody/signer";
 const pairingReply = {
   ok: true,
   applicationId: "my-app",
   organizationId: "org-1",
   pairingToken: "lsk_pair_for_signer",
   expiresAtMs: 1_750_000_030_000,
-  websocketPath: "/api/custody/signer?pairingToken=lsk_pair_for_signer",
+  controlPlaneUrl,
   protocolVersion: 2
 };
 const pairingLines = [
   "Issued self-custody signer pairing token for my-app.",
-  "Control plane: wss://liskov.test/api/custody/signer",
+  `Control plane: ${controlPlaneUrl}`,
   "Expires at: 2025-06-15T15:07:10.000Z",
-  "Run signer: liskov-self-custody-signer --control-plane-url 'wss://liskov.test/api/custody/signer' --pairing-token 'lsk_pair_for_signer'"
+  `Run signer: liskov-self-custody-signer --control-plane-url '${controlPlaneUrl}' --pairing-token 'lsk_pair_for_signer'`
 ];
 
 async function mutateSigner(
@@ -534,7 +535,7 @@ async function mutateSigner(
     }
   });
   assert.ok(![...stdout, ...stderr].join("\n").includes(token));
-  return { code, requests, output: stdout.join("\n") };
+  return { code, requests, output: stdout.join("\n"), stderr: stderr.join("\n") };
 }
 
 function signerReadback(boundSignerAddress: string | null): Response {
@@ -585,10 +586,92 @@ test("application signer pair --json matches operator pairing output and honors 
     assert.deepEqual(JSON.parse(result.output), {
       ...pairingReply,
       boundAddress: address,
-      controlPlaneUrl: "wss://liskov.test/api/custody/signer",
-      websocketUrl: `wss://liskov.test${pairingReply.websocketPath}`,
+      websocketUrl: `${controlPlaneUrl}?pairingToken=${pairingReply.pairingToken}`,
       signerCommand: pairingLines[3].slice("Run signer: ".length)
     });
+  });
+});
+
+type PairingTokenCase = {
+  ok: boolean;
+  pairingToken: string;
+  controlPlaneUrl: string;
+  boundAddress?: string;
+  [key: string]: unknown;
+};
+
+/** The owner's vector, copied byte for byte from `liskov-rs` main at
+ *  `cdfc63a98ee70e43d749de33b49b86698a2ae780` (BKLG-20261129-906g's merge),
+ *  `crates/liskov-api-runtime/vectors/custody_signer_pairing_token.json`. */
+const pairingVector = async (): Promise<{ firstPairing: PairingTokenCase; replacingPairing: PairingTokenCase }> =>
+  JSON.parse(await readFile(new URL("./fixtures/custody_signer_pairing_token.json", import.meta.url), "utf8"));
+
+test("application signer pair prints the control-plane URL the server returns", async () => {
+  const { firstPairing, replacingPairing } = await pairingVector();
+  const sessionHost = "console.example.test";
+  const serverHost = new URL(firstPairing.controlPlaneUrl).host;
+  assert.notEqual(serverHost, sessionHost);
+  await withSession(async (sessionFile) => {
+    const printed = await mutateSigner(runSlipwayApplicationSignerPair, sessionFile, {}, () => Response.json(firstPairing));
+    assert.equal(printed.code, 0);
+    const lines = printed.output.split("\n");
+    assert.ok(lines.every((line) => !line.includes(sessionHost)));
+    assert.equal(lines[1], `Control plane: ${firstPairing.controlPlaneUrl}`);
+    assert.match(lines[3], /Run signer: liskov-self-custody-signer --control-plane-url 'wss:\/\/signer\.example\.test\/api\/custody\/signer'/u);
+
+    const legacy = await mutateSigner(runSlipwayCustodyPair, sessionFile, {}, () => Response.json(firstPairing));
+    assert.equal(legacy.code, 0);
+    assert.equal(legacy.output, printed.output);
+
+    const json = await mutateSigner(runSlipwayCustodyPair, sessionFile, { json: true }, () => Response.json(firstPairing));
+    assert.equal(json.code, 0);
+    const parsed = JSON.parse(json.output) as { controlPlaneUrl: string; websocketUrl: string };
+    assert.equal(parsed.controlPlaneUrl, firstPairing.controlPlaneUrl);
+    const websocket = new URL(parsed.websocketUrl);
+    assert.equal(`${websocket.protocol}//${websocket.host}${websocket.pathname}`, firstPairing.controlPlaneUrl);
+    assert.deepEqual([...websocket.searchParams.keys()], ["pairingToken"]);
+    assert.equal(websocket.searchParams.get("pairingToken"), firstPairing.pairingToken);
+    assert.ok(!json.output.includes(sessionHost));
+
+    const replaced = await mutateSigner(runSlipwayApplicationSignerPair, sessionFile, {}, () => Response.json(replacingPairing));
+    assert.equal(replaced.code, 0);
+    assert.equal(
+      replaced.output.split("\n").at(-1),
+      `This replaces the paired signer ${replacingPairing.boundAddress}. Jobs it registered still settle through it: keep it available, or run it again, until they finish.`
+    );
+  }, `https://${sessionHost}`);
+});
+
+test("pairing commands refuse a reply with no usable control-plane URL and print no token", async () => {
+  const withoutUrl: Record<string, unknown> = { ...pairingReply };
+  delete withoutUrl.controlPlaneUrl;
+  const replies = [
+    withoutUrl,
+    { ...pairingReply, controlPlaneUrl: 12 },
+    { ...pairingReply, controlPlaneUrl: "not a url" },
+    { ...pairingReply, controlPlaneUrl: "https://signer.example.test/api/custody/signer" }
+  ];
+  await withSession(async (sessionFile) => {
+    for (const run of [runSlipwayApplicationSignerPair, runSlipwayCustodyPair]) {
+      const errorCode = run === runSlipwayApplicationSignerPair
+        ? "LISKOV_APPLICATION_SIGNER_PAIR_FAILED"
+        : "SLIPWAY_CUSTODY_PAIR_FAILED";
+      for (const body of replies) {
+        for (const json of [false, true]) {
+          const result = await mutateSigner(run, sessionFile, { json }, () => Response.json(body));
+          assert.equal(result.code, 1);
+          const combined = `${result.output}\n${result.stderr}`;
+          assert.equal(combined.includes(pairingReply.pairingToken), false);
+          assert.equal(combined.includes("Run signer:"), false);
+          if (json) {
+            assert.equal(JSON.parse(result.output).error, errorCode);
+          } else {
+            assert.equal(result.output, `Error (${errorCode}): The server returned no signer control-plane URL.`);
+          }
+          assert.match(combined, /no signer control-plane URL/u);
+        }
+      }
+    }
   });
 });
 

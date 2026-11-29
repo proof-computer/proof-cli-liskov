@@ -3980,7 +3980,7 @@ describe("proof-cli Liskov runner", () => {
           organizationId: "org-1",
           applicationId: "app-1",
           expiresAtMs: 1_750_000_030_000,
-          websocketPath: "/api/custody/signer?pairingToken=lsk_pair_secret_for_signer",
+          controlPlaneUrl: "wss://signer.example.test/api/custody/signer",
           protocolVersion: 1
         });
       },
@@ -4004,9 +4004,9 @@ describe("proof-cli Liskov runner", () => {
     };
     assert.equal(parsed.ok, true);
     assert.equal(parsed.pairingToken, "lsk_pair_secret_for_signer");
-    assert.equal(parsed.controlPlaneUrl, "wss://slipway.test/api/custody/signer");
-    assert.equal(parsed.websocketUrl, "wss://slipway.test/api/custody/signer?pairingToken=lsk_pair_secret_for_signer");
-    assert.match(parsed.signerCommand, /liskov-self-custody-signer --control-plane-url 'wss:\/\/slipway\.test\/api\/custody\/signer' --pairing-token 'lsk_pair_secret_for_signer'/u);
+    assert.equal(parsed.controlPlaneUrl, "wss://signer.example.test/api/custody/signer");
+    assert.equal(parsed.websocketUrl, "wss://signer.example.test/api/custody/signer?pairingToken=lsk_pair_secret_for_signer");
+    assert.match(parsed.signerCommand, /liskov-self-custody-signer --control-plane-url 'wss:\/\/signer\.example\.test\/api\/custody\/signer' --pairing-token 'lsk_pair_secret_for_signer'/u);
   });
 
   it("reads a self-custody signer's status from the custody resource without printing the session bearer", async () => {
