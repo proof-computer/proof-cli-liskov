@@ -270,6 +270,9 @@ try {
   assertIncludes(sourceBindingSetHelp.stdout, "--workflow-identity");
   assertIncludes(sourceBindingSetHelp.stdout, "--manifest-path");
   assertIncludes(sourceBindingSetHelp.stdout, "--expected-revision");
+  assertIncludes(sourceBindingSetHelp.stdout, "--workflow-publish");
+  assertIncludes(sourceBindingSetHelp.stdout, "--repository-id");
+  assertIncludes(sourceBindingSetHelp.stdout.replace(/\s+/g, " "), "Omit this flag to turn it off.");
   assertIncludes(sourceBindingSetHelp.stdout, "--yes");
 
   const sourceBindingShowHelp = run(process.execPath, [proofDevBin, "liskov", "application", "source-binding", "show", "--help"], { cwd: proofCliRoot, env });

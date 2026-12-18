@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `proof liskov application source-binding set` takes `--workflow-publish on|off` and `--repository-id`. Omit `--workflow-publish` to turn publishing off. `show` and `set` print workflow publishing and, when present, the repository id (BKLG-20261217-k4dy, ADR-0333).
+
 ## 0.20.0
 
 - V6 policy publication. The vendored owner policy bundle now registers

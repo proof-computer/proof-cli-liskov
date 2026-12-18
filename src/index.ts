@@ -4,6 +4,12 @@ export {
   type SlipwayApplicationSignerUnpairInput
 } from "./application-signer.js";
 export {
+  runSlipwayApplicationSourceBindingSet,
+  runSlipwayApplicationSourceBindingShow,
+  type SlipwayApplicationSourceBindingSetInput,
+  type SlipwayApplicationSourceBindingShowInput
+} from "./source-binding.js";
+export {
   DEFAULT_SLIPWAY_URL,
   runSlipwayAdminDeploySubmitRecovery,
   runSlipwayAdminExecutorOperationReconcile,
@@ -47,8 +53,6 @@ export {
   runSlipwayApplicationSecrets,
   runSlipwayApplicationSetRepository,
   runSlipwayApplicationSourceBindingRevoke,
-  runSlipwayApplicationSourceBindingSet,
-  runSlipwayApplicationSourceBindingShow,
   runSlipwayApplicationStatus,
   runSlipwayApplicationStatusTransition,
   runSlipwayApplicationVarsList,
@@ -119,8 +123,6 @@ export {
   type SlipwayApplicationSecretsInput,
   type SlipwayApplicationSetRepositoryInput,
   type SlipwayApplicationSourceBindingRevokeInput,
-  type SlipwayApplicationSourceBindingSetInput,
-  type SlipwayApplicationSourceBindingShowInput,
   type SlipwayApplicationStatusInput,
   type SlipwayApplicationStatusTransitionInput,
   type SlipwayApplicationVarsListInput,
