@@ -1,7 +1,7 @@
 import { Args, Flags, type Interfaces } from "@oclif/core";
 import { liskovUrlFlag, OrganizationScopedCommand } from "../../../../organization-context.js";
 
-import { runSlipwayApplicationSourceBindingSet } from "../../../../session.js";
+import { runSlipwayApplicationSourceBindingSet } from "../../../../source-binding.js";
 
 export default class LiskovApplicationSourceBindingSet extends OrganizationScopedCommand {
   static args = {
@@ -11,6 +11,7 @@ export default class LiskovApplicationSourceBindingSet extends OrganizationScope
     "Create or rotate the server-owned Application source binding. Omit --expected-revision on create; a later set must name the revision from show. Requires an organization admin with application.source_binding.manage.";
   static examples = [
     "<%= config.bin %> liskov application source-binding set proof-docs --repository proof-computer/proof-docs --allowed-ref refs/heads/main --workflow-identity proof-computer/proof-docs/.github/workflows/release.yml@refs/heads/main --manifest-path .liskov/proof-docs-v5.json --yes",
+    "<%= config.bin %> liskov application source-binding set proof-docs --repository proof-computer/proof-docs --allowed-ref refs/heads/main --workflow-identity proof-computer/proof-docs/.github/workflows/release.yml@refs/heads/main --manifest-path .liskov/proof-docs-v5.json --workflow-publish on --repository-id 1001 --yes",
     "<%= config.bin %> liskov application source-binding set proof-docs --repository proof-computer/proof-docs --allowed-ref refs/heads/main --allowed-ref refs/heads/release --workflow-identity proof-computer/proof-docs/.github/workflows/release.yml@refs/heads/main --manifest-path .liskov/proof-docs-v5.json --expected-revision 1 --reason 'rotate to release' --yes --json"
   ];
   static flags: Interfaces.FlagInput = {
@@ -33,9 +34,16 @@ export default class LiskovApplicationSourceBindingSet extends OrganizationScope
     }),
     reason: Flags.string({ description: "Optional reason recorded on the binding revision." }),
     repository: Flags.string({ description: "GitHub owner/name the binding admits.", required: true }),
+    "repository-id": Flags.string({
+      description: "GitHub repository id, a positive decimal of at most 20 digits with no leading zero. Required with --workflow-publish on."
+    }),
     "workflow-identity": Flags.string({
       description: "Exact GitHub workflow identity the binding admits.",
       required: true
+    }),
+    "workflow-publish": Flags.string({
+      description: "Turn workflow publishing on or off. Omit this flag to turn it off.",
+      options: ["on", "off"]
     }),
     yes: Flags.boolean({ char: "y", description: "Confirm the source-binding mutation.", required: true })
   };
@@ -52,8 +60,10 @@ export default class LiskovApplicationSourceBindingSet extends OrganizationScope
       manifestPath: flags["manifest-path"] as string,
       reason: flags.reason as string | undefined,
       repository: flags.repository as string,
+      repositoryId: flags["repository-id"] as string | undefined,
       slipwayUrl: flags["liskov-url"] as string | undefined,
       workflowIdentity: flags["workflow-identity"] as string,
+      workflowPublish: flags["workflow-publish"] as "on" | "off" | undefined,
       yes: flags.yes as boolean
     }, {
       organization: flags.organization as string | undefined,

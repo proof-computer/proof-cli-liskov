@@ -17,6 +17,7 @@ proof liskov application execution show proof-docs --watch --timeout-seconds 900
 proof liskov application policy publish proof-docs --file .liskov/proof-docs-v5.json --artifact-digest sha256:... --binding-revision 1 --revocation-epoch 0 --source-ref refs/heads/main --source-commit 0123456789abcdef0123456789abcdef01234567 --workflow-identity proof-computer/proof-docs/.github/workflows/release.yml@refs/heads/main --expected-pointer-version 0 --yes
 proof liskov application policy publish lab-inference-shell --file .liskov/lab-inference-shell.pinned.json --artifact-digest sha256:... --expected-pointer-version 0 --dry-run
 proof liskov application source-binding set proof-docs --repository proof-computer/proof-docs --allowed-ref refs/heads/main --workflow-identity proof-computer/proof-docs/.github/workflows/release.yml@refs/heads/main --manifest-path .liskov/proof-docs-v5.json --yes
+proof liskov application source-binding set proof-docs --repository proof-computer/proof-docs --allowed-ref refs/heads/main --workflow-identity proof-computer/proof-docs/.github/workflows/release.yml@refs/heads/main --manifest-path .liskov/proof-docs-v5.json --workflow-publish on --repository-id 1001 --yes
 proof liskov application source-binding show proof-docs
 proof liskov application source-binding revoke proof-docs --expected-revision 1 --reason "credential exposure" --yes
 # V4 manifest import is closed. For V5 use application create → application source-binding set → application policy publish.
@@ -258,6 +259,10 @@ path: `application create` (identity, with `--repository`) then
 `application policy publish`. `source-binding set` is the admin-only bind
 step over `PUT /api/applications/{id}/source-binding`; omit
 `--expected-revision` on create (`0` means update revision 0 and conflicts).
+`--workflow-publish on` requires `--repository-id`, a positive decimal GitHub
+repository id of at most 20 digits with no leading zero. Omit
+`--workflow-publish` to turn publishing off. `show` and `set` print
+`Workflow publishing` and, when the binding has one, `Repository id`.
 `show` is an `application.read`; 404 `source_binding_not_found` means not
 bound yet. `revoke` advances the revocation epoch and a later `set` must name
 it. Set and revoke send no request without `--yes`. There is no default for

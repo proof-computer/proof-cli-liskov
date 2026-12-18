@@ -1,7 +1,7 @@
 import { Args, Flags, type Interfaces } from "@oclif/core";
 import { liskovUrlFlag, OrganizationScopedCommand } from "../../../../organization-context.js";
 
-import { runSlipwayApplicationSourceBindingShow } from "../../../../session.js";
+import { runSlipwayApplicationSourceBindingShow } from "../../../../source-binding.js";
 
 export default class LiskovApplicationSourceBindingShow extends OrganizationScopedCommand {
   static args = {

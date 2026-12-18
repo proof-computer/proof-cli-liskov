@@ -236,27 +236,6 @@ export interface SlipwayApplicationPolicyPublishInput {
   reason?: string;
 }
 
-export interface SlipwayApplicationSourceBindingSetInput {
-  applicationRef: string;
-  repository: string;
-  allowedRefs: string[];
-  workflowIdentity: string;
-  manifestPath: string;
-  expectedRevision?: number;
-  reason?: string;
-  yes?: boolean;
-  slipwayUrl?: string;
-  config?: string;
-  json?: boolean;
-}
-
-export interface SlipwayApplicationSourceBindingShowInput {
-  applicationRef: string;
-  slipwayUrl?: string;
-  config?: string;
-  json?: boolean;
-}
-
 export interface SlipwayApplicationSourceBindingRevokeInput {
   applicationRef: string;
   expectedRevision: number;
@@ -1271,7 +1250,7 @@ interface SlipwayApplicationCreateResponse {
   [key: string]: unknown;
 }
 
-interface SlipwayApplicationSourceBindingResponse {
+export interface SlipwayApplicationSourceBindingResponse {
   ok?: boolean;
   sourceBinding?: {
     binding?: {
@@ -1286,6 +1265,8 @@ interface SlipwayApplicationSourceBindingResponse {
     };
     revoked?: boolean;
     operation?: string;
+    workflowPublish?: string;
+    repositoryId?: string;
     actor?: unknown;
     reason?: string;
     createdAtMs?: number;
@@ -3568,100 +3549,6 @@ function releaseEvidenceFlagError(
     : `${given.join(", ")} ${given.length === 1 ? "does" : "do"} not apply to a pinned release: it names an already-pinned artifact and carries no source binding.`;
 }
 
-export async function runSlipwayApplicationSourceBindingSet(
-  input: SlipwayApplicationSourceBindingSetInput,
-  options: SlipwayCliOptions = {}
-): Promise<number> {
-  if (!input.yes) {
-    return writeConfirmationRequired(
-      options,
-      input.json,
-      "SLIPWAY_APPLICATION_SOURCE_BINDING_SET_CONFIRMATION_REQUIRED",
-      "Application source-binding set"
-    );
-  }
-
-  const parsed = parseSourceBindingSetInput(input);
-  if (!parsed.ok) {
-    writeStructuredOrHuman(options, input.json, {
-      ok: false,
-      error: "SLIPWAY_APPLICATION_SOURCE_BINDING_SET_INVALID",
-      message: parsed.message,
-      applicationRef: input.applicationRef
-    }, `Error (SLIPWAY_APPLICATION_SOURCE_BINDING_SET_INVALID): ${parsed.message}`);
-    return 1;
-  }
-
-  const body: Record<string, unknown> = { binding: parsed.binding };
-  if (parsed.reason) body.reason = parsed.reason;
-  if (parsed.expectedRevision !== undefined) body.expectedRevision = parsed.expectedRevision;
-
-  const request = await authenticatedSlipwayJsonRequest<SlipwayApplicationSourceBindingResponse>({
-    config: input.config,
-    slipwayUrl: input.slipwayUrl,
-    json: input.json,
-    method: "PUT",
-    path: `/api/applications/${encodeURIComponent(input.applicationRef)}/source-binding`,
-    wordsOwnRefusals: true,
-    body,
-    requestErrorCode: "SLIPWAY_APPLICATION_SOURCE_BINDING_SET_FAILED",
-    notFoundMessage: "No Liskov CLI session is stored locally.",
-    fetchFailedMessage: "could not set Liskov Application source binding"
-  }, options);
-  if (!request.ok) return request.exitCode;
-  return writeSourceBindingCommandResponse({
-    applicationRef: input.applicationRef,
-    body: request.body,
-    errorCode: "SLIPWAY_APPLICATION_SOURCE_BINDING_SET_FAILED",
-    failedHuman: `Liskov could not set the source binding for ${input.applicationRef}.`,
-    json: input.json,
-    options,
-    response: request.response,
-    sessionFile: request.sessionFile,
-    slipwayUrl: request.slipwayUrl,
-    successHuman: formatSourceBindingSet(input.applicationRef, request.body)
-  });
-}
-
-export async function runSlipwayApplicationSourceBindingShow(
-  input: SlipwayApplicationSourceBindingShowInput,
-  options: SlipwayCliOptions = {}
-): Promise<number> {
-  const applicationRef = input.applicationRef.trim();
-  if (!applicationRef) {
-    writeStructuredOrHuman(options, input.json, {
-      ok: false,
-      error: "SLIPWAY_APPLICATION_SOURCE_BINDING_SHOW_INVALID",
-      message: "applicationRef must not be empty"
-    }, "Error (SLIPWAY_APPLICATION_SOURCE_BINDING_SHOW_INVALID): a non-empty application ref is required.");
-    return 1;
-  }
-
-  const request = await authenticatedSlipwayRequest<SlipwayApplicationSourceBindingResponse>({
-    config: input.config,
-    slipwayUrl: input.slipwayUrl,
-    json: input.json,
-    path: `/api/applications/${encodeURIComponent(applicationRef)}/source-binding`,
-    wordsOwnRefusals: true,
-    requestErrorCode: "SLIPWAY_APPLICATION_SOURCE_BINDING_SHOW_FAILED",
-    notFoundMessage: "No Liskov CLI session is stored locally.",
-    fetchFailedMessage: "could not read Liskov Application source binding"
-  }, options);
-  if (!request.ok) return request.exitCode;
-  return writeSourceBindingCommandResponse({
-    applicationRef,
-    body: request.body,
-    errorCode: "SLIPWAY_APPLICATION_SOURCE_BINDING_SHOW_FAILED",
-    failedHuman: `Liskov could not read the source binding for ${applicationRef}.`,
-    json: input.json,
-    options,
-    response: request.response,
-    sessionFile: request.sessionFile,
-    slipwayUrl: request.slipwayUrl,
-    successHuman: formatSourceBindingShow(applicationRef, request.body)
-  });
-}
-
 export async function runSlipwayApplicationSourceBindingRevoke(
   input: SlipwayApplicationSourceBindingRevokeInput,
   options: SlipwayCliOptions = {}
@@ -3716,59 +3603,6 @@ export async function runSlipwayApplicationSourceBindingRevoke(
   });
 }
 
-function parseSourceBindingSetInput(input: SlipwayApplicationSourceBindingSetInput):
-  | {
-      ok: true;
-      binding: {
-        repository: string;
-        allowedRefs: string[];
-        workflowIdentity: string;
-        manifestPath: string;
-      };
-      expectedRevision: number | undefined;
-      reason: string | undefined;
-    }
-  | { ok: false; message: string } {
-  if (!input.applicationRef.trim()) return { ok: false, message: "applicationRef must not be empty." };
-  let repository: string;
-  try {
-    repository = parseRepositorySlug(input.repository);
-  } catch {
-    return { ok: false, message: "--repository must be owner/repo." };
-  }
-  const allowedRefs = (input.allowedRefs ?? []).map((value) => value.trim()).filter((value) => value.length > 0);
-  if (allowedRefs.length === 0) {
-    return { ok: false, message: "--allowed-ref must be stated at least once; there is no default." };
-  }
-  const seen = new Set<string>();
-  for (const reference of allowedRefs) {
-    if (!reference.startsWith("refs/") || /\s/u.test(reference)) {
-      return { ok: false, message: "--allowed-ref values must be exact non-empty refs/... values with no whitespace." };
-    }
-    if (seen.has(reference)) {
-      return { ok: false, message: "--allowed-ref values must not contain duplicates." };
-    }
-    seen.add(reference);
-  }
-  const workflowIdentity = input.workflowIdentity.trim();
-  if (!workflowIdentity) return { ok: false, message: "--workflow-identity must not be empty." };
-  const manifestPath = input.manifestPath.trim();
-  if (!manifestPath) return { ok: false, message: "--manifest-path must not be empty." };
-  if (
-    input.expectedRevision !== undefined
-    && (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0)
-  ) {
-    return { ok: false, message: "--expected-revision must be a non-negative safe integer." };
-  }
-  const reason = input.reason?.trim();
-  return {
-    ok: true,
-    binding: { repository, allowedRefs, workflowIdentity, manifestPath },
-    expectedRevision: input.expectedRevision,
-    reason: reason || undefined
-  };
-}
-
 function sourceBindingRevokeInputError(input: SlipwayApplicationSourceBindingRevokeInput): string | undefined {
   if (!input.applicationRef.trim()) return "applicationRef must not be empty.";
   if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) {
@@ -3778,7 +3612,7 @@ function sourceBindingRevokeInputError(input: SlipwayApplicationSourceBindingRev
   return undefined;
 }
 
-function writeSourceBindingCommandResponse(input: {
+export function writeSourceBindingCommandResponse(input: {
   applicationRef: string;
   body: SlipwayApplicationSourceBindingResponse | undefined;
   errorCode: string;
@@ -3875,30 +3709,6 @@ function sourceBindingRefusal(
     };
   }
   return liskovAuthorityRefusal(status, body, applicationRef);
-}
-
-function formatSourceBindingSet(applicationRef: string, body: SlipwayApplicationSourceBindingResponse | undefined): string {
-  const record = objectRecord(body?.sourceBinding);
-  const binding = objectRecord(record.binding);
-  const revision = numberValue(binding.revision);
-  const repository = stringValue(binding.repository) ?? "the bound repository";
-  const operation = stringValue(record.operation);
-  if (operation === "rotated") {
-    return `Rotated source binding to revision ${revision ?? "unknown"} for ${applicationRef} (${repository}).`;
-  }
-  return `Created source binding revision ${revision ?? "unknown"} for ${applicationRef} (${repository}).`;
-}
-
-function formatSourceBindingShow(applicationRef: string, body: SlipwayApplicationSourceBindingResponse | undefined): string {
-  const record = objectRecord(body?.sourceBinding);
-  const binding = objectRecord(record.binding);
-  const revision = numberValue(binding.revision);
-  const epoch = numberValue(binding.revocationEpoch);
-  const repository = stringValue(binding.repository) ?? "the bound repository";
-  if (record.revoked === true) {
-    return `${applicationRef} source binding is revoked (revision ${revision ?? "unknown"}, revocation epoch ${epoch ?? "unknown"}). A later set must name --expected-revision ${revision ?? "N"}.`;
-  }
-  return `${applicationRef} is bound to ${repository} at revision ${revision ?? "unknown"}, revocation epoch ${epoch ?? "unknown"}.`;
 }
 
 function formatSourceBindingRevoke(applicationRef: string, body: SlipwayApplicationSourceBindingResponse | undefined): string {
@@ -8280,7 +8090,7 @@ function applicationRepositoryPath(applicationRef: string, owner: string | undef
   return `${pathValue}?${query.toString()}`;
 }
 
-function parseRepositorySlug(value: string): string {
+export function parseRepositorySlug(value: string): string {
   const repository = value.trim();
   if (!/^[^/\s]+\/[^/\s]+$/u.test(repository)) {
     throw new Error("repository must be owner/repo");

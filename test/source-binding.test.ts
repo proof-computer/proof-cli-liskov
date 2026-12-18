@@ -4,10 +4,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 
+import { Parser } from "@oclif/core";
+
+import LiskovApplicationSourceBindingSet from "../src/commands/liskov/application/source-binding/set.js";
+import {
+  runSlipwayApplicationSourceBindingSet,
+  runSlipwayApplicationSourceBindingShow
+} from "../src/source-binding.js";
 import {
   runSlipwayApplicationSourceBindingRevoke,
-  runSlipwayApplicationSourceBindingSet,
-  runSlipwayApplicationSourceBindingShow,
   saveSlipwaySession
 } from "../src/session.js";
 
@@ -351,6 +356,178 @@ describe("application source-binding", () => {
     });
     assert.equal(urls.some((url) => url.includes("/publish")), false);
     assert.equal(urls[0]?.endsWith("/source-binding"), true);
+  });
+
+  it("sends workflowPublish and repositoryId beside binding when both are given", async () => {
+    const sessionFile = await sessionPath();
+    const requests: Array<{ body: unknown }> = [];
+    const published = {
+      ...createdBinding,
+      workflowPublish: "on",
+      repositoryId: "1001"
+    };
+    assert.equal(await runSlipwayApplicationSourceBindingSet({
+      ...setBase(),
+      config: sessionFile,
+      json: true,
+      repositoryId: "1001",
+      workflowPublish: "on",
+      yes: true
+    }, {
+      fetchImpl: async (_url, init) => {
+        requests.push({ body: JSON.parse(String(init?.body)) });
+        return jsonResponse({ ok: true, sourceBinding: published });
+      },
+      stdout: writer().write
+    }), 0);
+    assert.deepEqual(requests, [{
+      body: {
+        binding: {
+          repository: "proof-computer/proof-docs",
+          allowedRefs: ["refs/heads/main"],
+          workflowIdentity: "proof-computer/proof-docs/.github/workflows/release.yml@refs/heads/main",
+          manifestPath: ".liskov/proof-docs-v5.json"
+        },
+        workflowPublish: "on",
+        repositoryId: "1001"
+      }
+    }]);
+  });
+
+  it("omits both keys when neither flag is given and prints publishing off from the response", async () => {
+    const sessionFile = await sessionPath();
+    const requests: Array<{ body: Record<string, unknown> }> = [];
+    const out = writer();
+    assert.equal(await runSlipwayApplicationSourceBindingSet({
+      ...setBase(),
+      config: sessionFile,
+      yes: true
+    }, {
+      fetchImpl: async (_url, init) => {
+        requests.push({ body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+        return jsonResponse({
+          ok: true,
+          sourceBinding: { ...createdBinding, workflowPublish: "off" }
+        });
+      },
+      stdout: out.write
+    }), 0);
+    assert.equal(Object.hasOwn(requests[0]!.body, "workflowPublish"), false);
+    assert.equal(Object.hasOwn(requests[0]!.body, "repositoryId"), false);
+    assert.match(out.text, /Workflow publishing: off/);
+    assert.equal(out.text.includes("Repository id:"), false);
+  });
+
+  it("refuses publishing on without a repository id, and a repository id that is not a positive decimal, before any request", async () => {
+    const requests: string[] = [];
+    const fetchImpl = async () => {
+      requests.push("called");
+      return jsonResponse({ ok: true, sourceBinding: createdBinding });
+    };
+    const refused = ["", "0", "01", "12a", "1".repeat(21)];
+    for (const repositoryId of refused) {
+      const out = writer();
+      assert.equal(await runSlipwayApplicationSourceBindingSet({
+        ...setBase(),
+        json: true,
+        repositoryId,
+        workflowPublish: "on",
+        yes: true
+      }, { fetchImpl, stdout: out.write }), 1);
+      assert.equal(JSON.parse(out.text).error, "SLIPWAY_APPLICATION_SOURCE_BINDING_SET_INVALID");
+    }
+    const missing = writer();
+    assert.equal(await runSlipwayApplicationSourceBindingSet({
+      ...setBase(),
+      json: true,
+      workflowPublish: "on",
+      yes: true
+    }, { fetchImpl, stdout: missing.write }), 1);
+    assert.equal(JSON.parse(missing.text).error, "SLIPWAY_APPLICATION_SOURCE_BINDING_SET_INVALID");
+    assert.deepEqual(requests, []);
+
+    const sessionFile = await sessionPath();
+    const sent: unknown[] = [];
+    assert.equal(await runSlipwayApplicationSourceBindingSet({
+      ...setBase(),
+      config: sessionFile,
+      json: true,
+      repositoryId: "1001",
+      workflowPublish: "on",
+      yes: true
+    }, {
+      fetchImpl: async (_url, init) => {
+        sent.push(JSON.parse(String(init?.body)));
+        return jsonResponse({ ok: true, sourceBinding: { ...createdBinding, workflowPublish: "on", repositoryId: "1001" } });
+      },
+      stdout: writer().write
+    }), 0);
+    assert.equal(sent.length, 1);
+  });
+
+  it("refuses --workflow-publish maybe in the flag parser", async () => {
+    await assert.rejects(
+      () => Parser.parse([
+        "proof-docs",
+        "--repository", "proof-computer/proof-docs",
+        "--allowed-ref", "refs/heads/main",
+        "--workflow-identity", "proof-computer/proof-docs/.github/workflows/release.yml@refs/heads/main",
+        "--manifest-path", ".liskov/proof-docs-v5.json",
+        "--workflow-publish", "maybe",
+        "--yes"
+      ], {
+        args: LiskovApplicationSourceBindingSet.args,
+        flags: LiskovApplicationSourceBindingSet.flags,
+        strict: true
+      }),
+      /Expected --workflow-publish=maybe to be one of: on, off/
+    );
+  });
+
+  it("prints workflow publishing and the repository id from show, and passes them through --json", async () => {
+    const sessionFile = await sessionPath();
+    const shown = {
+      ...createdBinding,
+      workflowPublish: "on",
+      repositoryId: "1001"
+    };
+    const human = writer();
+    assert.equal(await runSlipwayApplicationSourceBindingShow({
+      applicationRef: "proof-docs",
+      config: sessionFile
+    }, {
+      fetchImpl: async () => jsonResponse({ ok: true, sourceBinding: shown }),
+      stdout: human.write
+    }), 0);
+    assert.match(human.text, /Workflow publishing: on/);
+    assert.match(human.text, /Repository id: 1001/);
+
+    const withoutId = writer();
+    assert.equal(await runSlipwayApplicationSourceBindingShow({
+      applicationRef: "proof-docs",
+      config: sessionFile
+    }, {
+      fetchImpl: async () => jsonResponse({
+        ok: true,
+        sourceBinding: { ...createdBinding, workflowPublish: "on" }
+      }),
+      stdout: withoutId.write
+    }), 0);
+    assert.match(withoutId.text, /Workflow publishing: on/);
+    assert.equal(withoutId.text.includes("Repository id:"), false);
+
+    const json = writer();
+    const response = { ok: true, sourceBinding: shown };
+    assert.equal(await runSlipwayApplicationSourceBindingShow({
+      applicationRef: "proof-docs",
+      config: sessionFile,
+      json: true
+    }, {
+      fetchImpl: async () => jsonResponse(response),
+      stdout: json.write
+    }), 0);
+    const parsed = JSON.parse(json.text) as { sourceBinding: typeof shown };
+    assert.deepEqual(parsed.sourceBinding, response.sourceBinding);
   });
 });
 
