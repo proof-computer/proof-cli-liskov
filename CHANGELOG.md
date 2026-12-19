@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.0
 
 - `proof liskov application source-binding set` takes `--workflow-publish on|off` and `--repository-id`. Omit `--workflow-publish` to turn publishing off. `show` and `set` print workflow publishing and, when present, the repository id (BKLG-20261217-k4dy, ADR-0333).
 
