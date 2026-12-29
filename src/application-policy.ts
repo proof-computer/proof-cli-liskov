@@ -77,6 +77,14 @@ function contract(): PolicyContractBundle {
   return loaded;
 }
 
+/** Pairs this CLI can validate. The bundle's `releaseMode` label stays inside the loader. */
+export function cliPublicationPairs(): PolicySchemaPair[] {
+  return contract().manifest.publicationPairs.map(({ schema, schemaVersion }) => ({
+    schema,
+    schemaVersion
+  }));
+}
+
 export function evaluateApplicationManifestText(
   document: string,
   encoding: "json" | "yaml" = "json"
