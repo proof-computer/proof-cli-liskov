@@ -382,7 +382,9 @@ export async function runLiskovCapabilities(
   }
   if (capabilities.status !== 200) {
     const code = serverCode(capabilities.body);
-    if (capabilities.status === 404 && code === undefined) {
+    // An unknown path is 404 {"ok":false,"error":"not_found"}. A 404 with no
+    // error field is the same miss. organization_not_found stays that code.
+    if (capabilities.status === 404 && (code === undefined || code === "not_found")) {
       return finishFailure(options, input.json, facts, secrets, "capabilities_unavailable", "Could not read organization capabilities.", "upgrade");
     }
     return finishFailure(options, input.json, facts, secrets, code ?? "capabilities_unavailable",

@@ -258,41 +258,47 @@ describe("proof liskov capabilities", () => {
 
   it("separates an older server's 404 from organization_not_found", async () => {
     const config = await savedSession();
-    const older = await invoke({
-      config,
-      json: true,
-      fetchImpl: route({ ok: false }, 404)
-    });
+    const olderBodies = [{ ok: false }, { ok: false, error: "not_found" }];
+    const olderResults: Array<Record<string, unknown>> = [];
+    for (const olderBody of olderBodies) {
+      const older = await invoke({
+        config,
+        json: true,
+        fetchImpl: route(olderBody, 404)
+      });
+      const olderHuman = await invoke({
+        config,
+        fetchImpl: route(olderBody, 404)
+      });
+      const body = parsed(older.text);
+      assert.equal(older.code, 1);
+      assert.equal(body.ok, false);
+      assert.equal(body.error, "capabilities_unavailable");
+      assert.match(olderHuman.text, /Upgrade the CLI/u);
+      olderResults.push(body);
+    }
     const unknown = await invoke({
       config,
       json: true,
       fetchImpl: route({ ok: false, error: "organization_not_found" }, 404)
     });
-    const olderHuman = await invoke({
-      config,
-      fetchImpl: route({ ok: false }, 404)
-    });
     const unknownHuman = await invoke({
       config,
       fetchImpl: route({ ok: false, error: "organization_not_found" }, 404)
     });
-    const olderBody = parsed(older.text);
     const unknownBody = parsed(unknown.text);
-    assert.equal(older.code, 1);
     assert.equal(unknown.code, 1);
-    assert.equal(olderBody.ok, false);
     assert.equal(unknownBody.ok, false);
-    assert.equal(olderBody.error, "capabilities_unavailable");
     assert.equal(unknownBody.error, "organization_not_found");
-    assert.notEqual(olderBody.error, unknownBody.error);
-    for (const body of [olderBody, unknownBody]) {
+    for (const body of [...olderResults, unknownBody]) {
       const policy = body.policy as { server: null; publishable: null; validates: unknown };
       assert.equal(policy.server, null);
       assert.equal(policy.publishable, null);
       assert.deepEqual(policy.validates, [V5, V6]);
       assert.equal(body.organization, null);
     }
-    assert.match(olderHuman.text, /Upgrade the CLI/u);
+    assert.notEqual(olderResults[0]?.error, unknownBody.error);
+    assert.notEqual(olderResults[1]?.error, unknownBody.error);
     assert.equal(/upgrade/iu.test(unknownHuman.text), false);
   });
 
