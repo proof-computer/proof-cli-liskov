@@ -154,6 +154,7 @@ const locallyUnscopedCommands = new Set([
 const scopedLeafCommands = Object.values(oclifManifest.commands).filter((command) => {
   if (!command.strict || locallyUnscopedCommands.has(command.id)) return false;
   return command.id === "liskov:whoami" ||
+    command.id === "liskov:capabilities" ||
     command.id === "liskov:ssh" ||
     command.id.startsWith("liskov:application:") ||
     command.id.startsWith("liskov:custody:") ||
@@ -170,6 +171,7 @@ for (const command of scopedLeafCommands) {
 }
 
 for (const id of [
+  "liskov:capabilities",
   "liskov:placement",
   "liskov:placement:manager-fleet",
   "liskov:application:signer",

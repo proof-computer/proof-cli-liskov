@@ -87,6 +87,7 @@ proof liskov admin deploy-spend resolve reserve-123 --expect-organization org-1 
 proof liskov admin retirement adjudicate-lineage app-uid --operation op-1 --expect-organization org-1 --expect-application app-1 --expect-application-uid app-uid --expect-operation-kind deploy_submit --expect-operation-status review_required --expect-deployment dep-1 --expect-job job-1 --expect-reserve reserve-1 --expect-reserve-status review_required --expect-billing-transaction tx-1 --expect-billing-status review_required --actor-id admin-1 --evidence-ref ticket://k4jz --evidence-sha256 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef --reason "finalized JobRegistrationStartInPast" --json
 proof liskov admin retirement historical-closeout app-uid --manifest-ref docs/raw/2026-09-23-firegrass-paused-disabled-retirement-manifest.md --expect-retirement ret-1 --expect-assessment-digest 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef --actor-id admin-1 --reason "ADR-0163 firegrass closeout" --json
 proof liskov whoami --json
+proof liskov capabilities --json
 proof liskov logout
 ```
 
@@ -115,6 +116,64 @@ operator-only custody commands are private/internal plugin commands that use the
 saved GitHub App CLI session and the server's readable-Application checks. The
 private `liskov:ops` sr25519 login remains an operator recovery path, not the
 normal builder-facing command.
+
+## Discover capabilities
+
+`proof liskov capabilities` prints what this CLI can validate and what the
+selected organization can publish and use now. It takes the same organization
+scope as the other network reads: `--organization` or `LISKOV_ORGANIZATION`,
+otherwise the saved session organization. With `--json` it prints one object.
+`policy.publishable` is the only list a caller may treat as publishable. It
+is the versions present in both `policy.validates` (this CLI) and
+`policy.server.publishable` (the organization). A version the server publishes
+that this CLI cannot validate is left out, and the text output says to upgrade
+the CLI.
+
+```json
+{
+  "ok": true,
+  "cli": {
+    "package": "@proof-computer/proof-cli-liskov",
+    "version": "0.21.0",
+    "policyBundle": { "sourceDigest": "sha256:…", "commit": "…" }
+  },
+  "policy": {
+    "validates": [
+      { "schema": "proof.liskov.application-manifest", "schemaVersion": 5 },
+      { "schema": "proof.liskov.application-manifest", "schemaVersion": 6 }
+    ],
+    "server": {
+      "state": "available",
+      "reason": null,
+      "generation": "98",
+      "publishable": [
+        { "schema": "proof.liskov.application-manifest", "schemaVersion": 5 },
+        { "schema": "proof.liskov.application-manifest", "schemaVersion": 6 }
+      ]
+    },
+    "publishable": [
+      { "schema": "proof.liskov.application-manifest", "schemaVersion": 5 },
+      { "schema": "proof.liskov.application-manifest", "schemaVersion": 6 }
+    ],
+    "javascriptLite": "held"
+  },
+  "organization": {
+    "id": "org-123",
+    "plan": { "id": "team" },
+    "features": { "custodySigner": false, "runtimeSshManaged": true }
+  }
+}
+```
+
+`cli.package` and `cli.version` are this package's name and version.
+`cli.policyBundle` is the vendored policy bundle's `sourceDigest` and the
+liskov-rs `commit` it was built from. `policy.javascriptLite` is the server's
+value (`enabled`, `held`, or null). `organization.plan` and
+`organization.features` are the plan id and feature flags the server reports.
+When the server cannot be read, the command still prints `cli` and
+`policy.validates`, sets `ok` to false, sets `policy.server`,
+`policy.publishable`, and `organization` to null, and exits 1. A missing or
+rejected session ends with `proof liskov login`.
 
 Liskov commands report one bounded completion event to the Liskov API by
 default: the command id, plugin version, and success or failure. Arguments,
